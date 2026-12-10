@@ -80,6 +80,10 @@ function gen12.init(mod, ctx, family, opts)
   opts = opts or {}
   local okGb, gameboy = pcall(require, "mods.emerald_lens.gameboy")
   if not okGb then gameboy = nil end
+  -- A Game Boy look's file, under the name its meta.json gives it
+  local function gbFile(rel)
+    return gameboy and gameboy.resolve(mod, rel) or rel
+  end
   local okCross, crossgame = pcall(require, "mods.emerald_lens.crossgame")
   if not okCross then crossgame = nil end
   local okG3, gen3 = pcall(require, "mods.emerald_lens.gen3")
@@ -365,8 +369,9 @@ function gen12.init(mod, ctx, family, opts)
     for _, base in ipairs(bases) do
       if base.gameBoy then
         for _, file in ipairs(GB_PICS[name]) do
-          if mod.assets:info(base.dir .. file) then
-            local path, colour = mod.assets:path(base.dir .. file), file:find("Color") ~= nil
+          local rel = gbFile(base.dir .. file)
+          if mod.assets:info(rel) then
+            local path, colour = mod.assets:path(rel), file:find("Color") ~= nil
             -- a pic with see-through inside the trainer (a Crystal Clear
             -- import) gets it filled white, as a copy
             local ok, data = pcall(love.image.newImageData, path)
@@ -401,7 +406,7 @@ function gen12.init(mod, ctx, family, opts)
   local function cardOf()
     for _, base in ipairs(bases) do
       for _, file in ipairs({ "trainerCardColor.png", "trainerCard.png" }) do
-        local rel = base.top .. file
+        local rel = base.gameBoy and gbFile(base.top .. file) or base.top .. file
         if mod.assets:info(rel) then
           local ok, data = pcall(love.image.newImageData, mod.assets:path(rel))
           if ok and data then return fitBox(data, CARD_W, CARD_H) end
@@ -522,7 +527,7 @@ function gen12.init(mod, ctx, family, opts)
       if opts.gameBoy and opts.gameBoy[key] then
         -- a Game Boy look's own back files, 1x as Crystal Lens has them
         for _, file in ipairs(GB_PICS.back) do
-          local rel = (opts.spritesDir or "assets/sprites") .. "/" .. key .. "/" .. file
+          local rel = gbFile((opts.spritesDir or "assets/sprites") .. "/" .. key .. "/" .. file)
           if mod.assets:info(rel) then
             pcall(scales.register, scales, "emerald_lens_back_" .. cleanKey(key .. "_" .. file),
               { path = mod.assets:path(rel), scale = 1 })

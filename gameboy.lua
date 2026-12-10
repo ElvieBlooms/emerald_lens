@@ -44,6 +44,14 @@
 -- pic for the Gen 3 games: standing, then four throw frames, FR/LG's
 -- order. R/S/E plays three of them. backColor.png stays the Game Boy
 -- games' back pic.
+--
+-- File names: Crystal Lens's newer meta.json names each file instead,
+-- as { "dmg": grey, "fullColor": colour } under frontSprite, backSprite,
+-- player (the walk), bike, fishFront, fishBack and fishSide. A plain
+-- name counts as dmg. Emerald Lens also reads surf, fieldMove, fishRod,
+-- backThrow and trainerCard the same way. A name meta.json doesn't give,
+-- or that isn't in the folder, is looked for under the fixed name above,
+-- so older folders work as they are.
 -- --------------------------------------------------
 
 local gameboy = {}
@@ -164,6 +172,56 @@ local MOUNT_EXTRA = { { S }, { U }, { L } }
 local BLOB = { frlg = 6, rse = 3 }
 
 local registered = {} -- [base] = meta -Elvie
+
+-- Each fixed file name's meta.json key and colour mode
+local META_KEYS = {
+  ["front.png"] = { "frontSprite", "dmg" }, ["frontColor.png"] = { "frontSprite", "fullColor" },
+  ["back.png"] = { "backSprite", "dmg" }, ["backColor.png"] = { "backSprite", "fullColor" },
+  ["overworldWalk.png"] = { "player", "dmg" }, ["overworldWalkColor.png"] = { "player", "fullColor" },
+  ["overworldBike.png"] = { "bike", "dmg" }, ["overworldBikeColor.png"] = { "bike", "fullColor" },
+  ["overworldFishFront.png"] = { "fishFront", "dmg" }, ["overworldFishFrontColor.png"] = { "fishFront", "fullColor" },
+  ["overworldFishBack.png"] = { "fishBack", "dmg" }, ["overworldFishBackColor.png"] = { "fishBack", "fullColor" },
+  ["overworldFishSide.png"] = { "fishSide", "dmg" }, ["overworldFishSideColor.png"] = { "fishSide", "fullColor" },
+  ["overworldSurf.png"] = { "surf", "dmg" }, ["overworldSurfColor.png"] = { "surf", "fullColor" },
+  ["overworldFieldMove.png"] = { "fieldMove", "dmg" }, ["overworldFieldMoveColor.png"] = { "fieldMove", "fullColor" },
+  ["overworldFishRod.png"] = { "fishRod", "dmg" }, ["overworldFishRodColor.png"] = { "fishRod", "fullColor" },
+  ["trainerCard.png"] = { "trainerCard", "dmg" }, ["trainerCardColor.png"] = { "trainerCard", "fullColor" },
+  -- one file, so either mode (or a plain name) will do
+  ["backThrow.png"] = { "backThrow", "fullColor", "dmg" },
+}
+
+-- The name meta.json gives a fixed file, or nil. Only names inside the
+-- folder: no "..", no leading slash.
+function gameboy.declared(meta, name)
+  local slot = type(meta) == "table" and META_KEYS[name]
+  if not slot then return nil end
+  local value = meta[slot[1]]
+  local found
+  if type(value) == "string" then
+    found = (slot[2] == "dmg" or slot[3] == "dmg") and value or nil
+  elseif type(value) == "table" then
+    found = value[slot[2]]
+    if found == nil and slot[3] then found = value[slot[3]] end
+  end
+  if type(found) ~= "string" or found == "" or found:find("..", 1, true) or found:find("^[/\\]") then return nil end
+  return found
+end
+
+-- A folder file's path, through meta.json: the declared file when it's
+-- there, else the fixed name. Other paths come back as they are.
+local resolved = {} -- [rel] = rel to use
+function gameboy.resolve(mod, rel, meta)
+  if type(rel) ~= "string" then return rel end
+  if resolved[rel] then return resolved[rel] end
+  local base, name = rel:match("^(.*/)([^/]+)$")
+  local out = rel
+  local file = base and gameboy.declared(meta or registered[base], name)
+  if file and file ~= name and mod.assets:info(base .. file) then out = base .. file end
+  if meta == nil and base and registered[base] then resolved[rel] = out end
+  return out
+end
+local function info(mod, rel) return mod.assets:info(gameboy.resolve(mod, rel)) end
+local function pathOf(mod, rel) return mod.assets:path(gameboy.resolve(mod, rel)) end
 local warned = {}
 local romCache = {} -- ["kris|walk"] = { grey ImageData, the game's colours } or false -Elvie
 local fromRom -- below; gameboy.has asks it whether a game has a sprite -Elvie
@@ -218,14 +276,14 @@ local ART = { "front.png", "frontColor.png", "back.png", "backColor.png", "overw
 function gameboy.hasArt(mod, base, meta)
   if romOf(meta) then return true end
   for _, name in ipairs(ART) do
-    if mod.assets:info(base .. name) then return true end
+    if mod.assets:info(gameboy.resolve(mod, base .. name, meta or {})) then return true end
   end
   return false
 end
 
 local function sourceOf(mod, base, file)
   for _, name in ipairs(SOURCES[file] or {}) do
-    if mod.assets:info(base .. name) then return base .. name end
+    if info(mod, base .. name) then return base .. name end
   end
   return nil
 end
@@ -244,14 +302,14 @@ end
 
 -- A folder's own overworld file, grey or in colour
 local function hasOwn(mod, rel)
-  return mod.assets:info(rel) ~= nil or mod.assets:info(colourName(rel)) ~= nil
+  return info(mod, rel) ~= nil or info(mod, colourName(rel)) ~= nil
 end
 
 local romPic -- below, with the battle pics -Elvie
 function gameboy.has(mod, base, file)
   local which = romOf(registered[base])
   if SOURCES[file] and sourceOf(mod, base, file) then return true end
-  if file == "back.png" and mod.assets:info(base .. THROW) then return true end
+  if file == "back.png" and info(mod, base .. THROW) then return true end
   if (SOURCES[file] or file:find("^rival%u")) and which then return romPic(mod, which, file) ~= nil end
   if SOURCES[file] then return false end
   -- surf art and the left-out blob only with something to surf on -Elvie
@@ -356,8 +414,8 @@ end
 -- see-through, like the grey files. nil if it has none.
 local function colourFile(mod, rel)
   local c = colourName(rel)
-  if not mod.assets:info(c) then return nil end
-  local ok, data = pcall(love.image.newImageData, mod.assets:path(c))
+  if not info(mod, c) then return nil end
+  local ok, data = pcall(love.image.newImageData, pathOf(mod, c))
   if not (ok and data) then
     note(mod, c, "could not load %s; skipping it", c)
     return nil
@@ -425,8 +483,8 @@ local function frames(mod, base, kind)
   local own = OWN_OF[kind] and base .. OWN_OF[kind]
   local colour = own and colourFile(mod, own)
   if colour then return colour end
-  if own and mod.assets:info(own) then
-    local ok, data = pcall(love.image.newImageData, mod.assets:path(own))
+  if own and info(mod, own) then
+    local ok, data = pcall(love.image.newImageData, pathOf(mod, own))
     if ok and data then return colourise(data, colorsOf(meta, CRYSTAL_COLORS), true) end
     note(mod, own, "could not load %s; skipping it", own)
     return nil
@@ -508,7 +566,7 @@ local function fieldMove(mod, base, layout)
   local walk = frames(mod, base, "walk")
   local colour = colourFile(mod, rel)
   local ok, data = true, colour
-  if not colour then ok, data = pcall(love.image.newImageData, mod.assets:path(rel)) end
+  if not colour then ok, data = pcall(love.image.newImageData, pathOf(mod, rel)) end
   if not (walk and ok and data) then return nil end
   local dw, dh = data:getDimensions()
   local n = math.floor(dh / 16)
@@ -650,8 +708,8 @@ local function fishArt(mod, which)
 end
 
 local function ownImage(mod, rel)
-  if not (love and love.image and mod.assets:info(rel)) then return nil end
-  local ok, data = pcall(love.image.newImageData, mod.assets:path(rel))
+  if not (love and love.image and info(mod, rel)) then return nil end
+  local ok, data = pcall(love.image.newImageData, pathOf(mod, rel))
   if ok and data then return data end
   note(mod, rel, "could not load %s; skipping it", rel)
   return nil
@@ -733,7 +791,7 @@ local function fishing(mod, base)
     colors = colorsOf(meta, romColors or PALETTES.red)
   end
   local mine = {}
-  if mod.assets:info(base .. OWN_OF.walk) then mine[#mine + 1] = ownImage(mod, base .. OWN_OF.walk) end
+  if info(mod, base .. OWN_OF.walk) then mine[#mine + 1] = ownImage(mod, base .. OWN_OF.walk) end
   for facing in pairs(OWN_FISH) do if art.own[facing] == true then mine[#mine + 1] = art.pose[facing] end end
   if art.own.rod == true then mine[#mine + 1] = art.rod[0]; mine[#mine + 1] = art.rod[1] end
   local shades = #mine > 0 and rankedShades(mine) or nil
@@ -959,7 +1017,7 @@ function gameboy.load(mod, base, file, layout)
   local src
   if rel then
     local ok
-    ok, src = pcall(love.image.newImageData, mod.assets:path(rel))
+    ok, src = pcall(love.image.newImageData, pathOf(mod, rel))
     if not ok or not src then
       note(mod, rel, "could not load %s; skipping it", rel)
       return nil

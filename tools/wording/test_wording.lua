@@ -978,5 +978,37 @@ do
   package.loaded["src.core.game3.trainer_pic"] = nil
 end
 
+-- Crystal Lens's newer meta.json: files named per key ({ dmg, fullColor },
+-- or a plain name for dmg), the fixed names when a key or file is missing
+-- --------------------------------------------------
+do
+  local gb = dofile("gameboy.lua")
+  local files = { ["s/kris/crystalPlayer.png"] = true, ["s/kris/crystalPlayerColor.png"] = true,
+    ["s/kris/crystalFishFront.png"] = true, ["s/old/overworldWalk.png"] = true, ["s/str/walkGrey.png"] = true }
+  local mod = { assets = { info = function(_, r) return files[r] and { type = "file" } or nil end,
+    path = function(_, r) return r end }, log = { info = function() end, warn = function() end } }
+  local kris = { packLabel = "ORIGINAL", player = { dmg = "crystalPlayer.png", fullColor = "crystalPlayerColor.png" },
+    fishFront = { dmg = "crystalFishFront.png" }, bike = { dmg = "crystalBike.png" } }
+  check(gb.hasArt(mod, "s/kris/", kris), "meta keys: a folder with only named files is a Game Boy look")
+  check(not gb.hasArt(mod, "s/none/", { player = "nope.png" }), "meta keys: a named file that isn't there isn't art")
+  gb.register("s/kris/", kris)
+  check(gb.resolve(mod, "s/kris/overworldWalk.png") == "s/kris/crystalPlayer.png", "meta keys: player dmg")
+  check(gb.resolve(mod, "s/kris/overworldWalkColor.png") == "s/kris/crystalPlayerColor.png", "meta keys: player fullColor")
+  check(gb.resolve(mod, "s/kris/overworldFishFront.png") == "s/kris/crystalFishFront.png", "meta keys: fishFront")
+  check(gb.resolve(mod, "s/kris/overworldFishFrontColor.png") == "s/kris/overworldFishFrontColor.png", "meta keys: no fullColor, the fixed name")
+  check(gb.resolve(mod, "s/kris/overworldBike.png") == "s/kris/overworldBike.png", "meta keys: a named file that's missing, the fixed name")
+  check(gb.has(mod, "s/kris/", "walk.png"), "meta keys: walk.png from the named walk")
+  gb.register("s/old/", {})
+  check(gb.resolve(mod, "s/old/overworldWalk.png") == "s/old/overworldWalk.png", "meta keys: an older folder keeps its names")
+  gb.register("s/str/", { player = "walkGrey.png" })
+  check(gb.resolve(mod, "s/str/overworldWalk.png") == "s/str/walkGrey.png", "meta keys: a plain name is dmg")
+  check(gb.resolve(mod, "s/str/overworldWalkColor.png") == "s/str/overworldWalkColor.png", "meta keys: ...and not fullColor")
+  check(gb.declared({ player = "../other/x.png" }, "overworldWalk.png") == nil, "meta keys: no .. out of the folder")
+  check(gb.declared({ player = "/x.png" }, "overworldWalk.png") == nil, "meta keys: no leading slash")
+  check(gb.declared({ backThrow = { dmg = "t.png" } }, "backThrow.png") == "t.png", "meta keys: backThrow in either mode")
+  check(gb.declared({ player = "a.png" }, "rivalEarly.png") == nil, "meta keys: files without a key keep their names")
+  check(gb.resolve(mod, "s/kris/gen3/frlg/walk.png") == "s/kris/gen3/frlg/walk.png", "meta keys: gen3 sheets untouched")
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

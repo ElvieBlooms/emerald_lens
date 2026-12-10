@@ -32,6 +32,11 @@ files to the look folder's top level, where Crystal Lens keeps them:
 
     python3 pack_gen3.py pack gb gb_sheet.png ../../assets/sprites/mylook
 
+It writes them under the usual names (`frontColor.png`, `overworldWalk.png`
+and so on), which both mods read. A folder whose `meta.json` names its files
+instead (Crystal Lens's newer `"player": { "dmg": ..., "fullColor": ... }`
+keys) works in Emerald Lens too; see the mod README's **Game Boy looks**.
+
 The overworld files are four shades, coloured by `overworldColors`. The
 importer stands everything on its frame's bottom row and centres it, so a
 rod tile drawn off-centre is easiest drawn straight on `gb_sheet.png` (or

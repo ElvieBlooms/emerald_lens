@@ -35,7 +35,7 @@ Each look is a folder at `assets/sprites/FOLDER_NAME_HERE` (no spaces in the fol
 }
 ```
 
-* `label` is the look's name in the options menu.
+* `label` is the look's name in the options menu. Crystal Lens's newer `packLabel` works too, when there's no `label`.
 * `character` groups several looks under one character; each look is then a **LOOK** choice. A folder without it is its own character.
 * `genderMode` picks which player gets replaced:
   * `"girl"` replaces Leaf (FireRed/LeafGreen) or May (Ruby/Sapphire/Emerald).
@@ -155,6 +155,15 @@ A folder with no `gen3` folder for a game family, but with Crystal Lens's Game B
 * **Field moves and the VS Seeker**: the folder's own `overworldFieldMove.png` (Emerald Lens only: 16 wide, one to four 16x16 poses facing down, one under the next, coloured like `overworldWalk.png`). Using a field move plays the standing frame facing down, then the poses in order, holding the last. In FireRed/LeafGreen the VS Seeker raises the first and last poses, then swaps between them while it scans. Without the file, field moves fall back as usual.
 * **Battle pics from your game**: a `romOverworld` look with no front or back files of its own takes them from your own game too, through `mod.datasets`, in the trainer's Gold/Silver/Crystal palette: Red's front from Gold, Silver or Crystal (Gen 1 has no battle pic of him) and his back from Red, Blue or Yellow (drawn twice the size, as Gen 1 does); Blue's three rival pics from Red, Blue or Yellow (or his Gym Leader pic from Gold/Silver/Crystal), which in FR/LG also stand in for the rival's three battle pics (`rivalEarly.png`, `rivalLate.png`, `rivalChampion.png`); Gold's front from Crystal and his back from Gold, Silver or Crystal; Silver's two rival pics from Gold, Silver or Crystal, which also stand in for `rivalEarly.png` and `rivalLate.png` (he has no back pic in any game, so that falls back as usual). Kris looks keep their own pics. The white around a pic is see-through.
 * Everything else (the trainer card's other art and so on) falls back as usual: to the character's other looks, then the game's own sprite.
+* **File names**: Crystal Lens's newer `meta.json` names each file instead of using the names above, and Emerald Lens reads those too. Each key takes `"dmg"` (the grey file) and `"fullColor"` (the colour one), or a plain name for just the grey file:
+
+  ```json
+  "frontSprite": { "dmg": "front.png", "fullColor": "frontColor.png" },
+  "player": { "dmg": "crystalPlayer.png", "fullColor": "crystalPlayerColor.png" },
+  "fishFront": "crystalFishFront.png"
+  ```
+
+  The keys are `frontSprite`, `backSprite`, `player` (walking), `bike`, `fishFront`, `fishBack` and `fishSide`, plus Emerald Lens's own `surf`, `fieldMove`, `fishRod`, `trainerCard` and `backThrow` (one file, so either mode). A file `meta.json` doesn't name, or names but isn't in the folder, is looked for under its usual name, so older folders work as they are. Names stay inside the look's folder.
 
 `romOverworld` (optional, Emerald Lens only; Crystal Lens ignores it) is `"red"`, `"blue"`, `"gold"`, `"kris"` or `"silver"`. It takes that trainer's Game Boy walking, biking and surfing sprites from your own installed copy of the game, through the engine's `mod.datasets` (the game's own sprite records): Red from Red, Blue or Yellow; Blue, the rival, from Red, Blue or Yellow (or Gold, Silver or Crystal, where he's the Viridian Gym Leader; Blue has no bike sprite); Gold from Gold, Silver or Crystal; Kris from Crystal; Silver, the rival, from Gold, Silver or Crystal (no bike sprite, so he rides on the bottom half of Chris's, like the GBC looks). Nothing is shipped, so if you haven't imported that game yet the look falls back as usual (the game's log says which game it needs). Gold/Silver/Crystal's sprites use their own colours; Gen 1's get Gen 2's (red for Red and Blue, blue for Seel). `overworldColors` overrides the trainer's colours, not the Pokémon's. A folder with only a `meta.json` and `romOverworld` is a look too: that's how **RED**, and the **GAME BOY** looks of **GOLD**, **GARY** and **SILVER**, work, battle pics included.
 

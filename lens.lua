@@ -122,8 +122,10 @@ function lens.init(mod)
 
   -- A label is sorted and turned into an option key, so it has to be text;
   -- anything else in meta.json (a number, true) falls back to the folder name.
+  -- Crystal Lens's newer meta.json calls it "packLabel".
   local function labelOf(meta, key)
     if type(meta.label) == "string" and meta.label ~= "" then return meta.label end
+    if type(meta.packLabel) == "string" and meta.packLabel ~= "" then return meta.packLabel end
     return key:upper()
   end
 
@@ -141,8 +143,8 @@ function lens.init(mod)
   end
 
   -- Character folders
-  -- Same meta.json format as Crystal Lens: "label" names a look and
-  -- "character" groups looks together. FRLG and RSE are picked
+  -- Same meta.json format as Crystal Lens: "label" (or "packLabel") names
+  -- a look and "character" groups looks together. FRLG and RSE are picked
   -- separately, since a character is a lot of work per game family: a look
   -- shows up for a family when it has that family's gen3 folder, but every
   -- folder of a character stays in the fallback chain. -Elvie
@@ -181,8 +183,10 @@ function lens.init(mod)
       local meta = readMeta(key)
       metaFor[key] = meta
       local label = labelOf(meta, key)
-      if meta.label ~= nil and meta.label ~= false and type(meta.label) ~= "string" then
-        mod.log:warn("%s/meta.json: \"label\" should be text, using %s", key, label)
+      for _, field in ipairs({ "label", "packLabel" }) do
+        if meta[field] ~= nil and meta[field] ~= false and type(meta[field]) ~= "string" then
+          mod.log:warn("%s/meta.json: \"%s\" should be text, using %s", key, field, label)
+        end
       end
       local character = (type(meta.character) == "string" and meta.character ~= "")
         and meta.character or label
@@ -857,6 +861,10 @@ function lens.init(mod)
     for _, name in ipairs(names) do
       for _, key in ipairs((mixedChain(running, character, look, rival))) do
         local files = gb[key] and { SPRITES_DIR .. "/" .. key .. "/" .. name .. "Color.png", SPRITES_DIR .. "/" .. key .. "/" .. name .. ".png" } or {}
+        -- named in meta.json, or the fixed names
+        if gb[key] and gameboy then
+          for i, rel in ipairs(files) do files[i] = gameboy.resolve(mod, rel) end
+        end
         if not gb[key] then
           for _, art in ipairs(running.art) do files[#files + 1] = SPRITES_DIR .. "/" .. key .. "/gen3/" .. art .. "/" .. name .. ".png" end
         end
@@ -869,6 +877,7 @@ function lens.init(mod)
       if out.walk or out.walkGb then break end
       if gb[key] then
         local rel = SPRITES_DIR .. "/" .. key .. "/overworldWalk.png"
+        if gameboy then rel = gameboy.resolve(mod, rel) end
         if mod.assets:info(rel) then
           local c = (metaFor[key] or {}).overworldColors
           out.walkGb, out.colors = mod.assets:path(rel), (type(c) == "table" and #c == 4) and c or CRYSTAL_COLORS
