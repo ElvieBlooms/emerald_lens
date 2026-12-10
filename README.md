@@ -253,6 +253,15 @@ The surf blob and bird have no boy or girl version, so they're only used when yo
 ## Text tools
 `tools/wording` checks the gendered text tables against your own install: it finds each line in your game's text cache, prints the reworded lines and measures them in pixels against the text box. It needs LuaJIT (and Python 3 for the pret helper), and isn't needed to play. See its README. The game's own text never goes in the repo; the tables only hold a hash of each line plus the new words.
 
+## For other mods
+
+A mod with its own lines, such as a cart's story text, can word them for the
+chosen looks the way **TEXT** does for the game's. `mod.find("emerald_lens")`
+gives `exports.textGenders()`, which returns `{ player = ..., rival = ... }`,
+each `"girl"`, `"boy"` or `"enby"` (or nil where no look is chosen), and nil
+with TEXT OFF or in a game Emerald Lens doesn't draw. Call it when the line is
+shown rather than once at start, so it follows changes in the menu.
+
 ## Not covered yet
 * New-game name choices.
 * In link battles, an opponent who picked a replaced gender also shows your character, since front pics are replaced by picture number.

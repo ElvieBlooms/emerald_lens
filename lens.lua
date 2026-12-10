@@ -828,6 +828,17 @@ function lens.init(mod)
     }
   end
 
+  -- For other mods' own lines, such as a cart's story text, so they can
+  -- follow the same looks: { player, rival }, each "girl", "boy" or "enby"
+  -- (nil where no look is chosen), or nil with TEXT OFF or in a game this
+  -- mod doesn't draw.  Read it when the line is shown; it follows the menu.
+  mod.exports.textGenders = function()
+    if not running then return nil end
+    local ok, choice = pcall(textChoice)
+    if not (ok and choice) then return nil end
+    return { player = choice.player, rival = choice.rival }
+  end
+
   -- What the Game Boy LENS screens show of a look, through its chain:
   -- the front pic (rivalEarly.png first for the rival), and the walking
   -- sprite, a Gen 3 walk.png (walk) or a Game Boy overworldWalk.png in
