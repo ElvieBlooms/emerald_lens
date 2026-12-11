@@ -27,6 +27,19 @@
   "permissions": [
     "engine_internals"
   ],
+  "optional_imports": [
+    {
+      "id": "looks",
+      "name": "Look pack (.zip)",
+      "file": "looks.zip",
+      "verify": "mod",
+      "extensions": [
+        ".zip"
+      ],
+      "max_size": 67108864,
+      "description": "A .zip of look folders, laid out like assets/sprites (one folder per look). They show up in LENS next to the built-in looks and stay when the mod updates. Import another zip to add more; remove the import to clear them all."
+    }
+  ],
   "description": "Player sprite replacement for FireRed, LeafGreen, Ruby, Sapphire and Emerald, and for Red, Blue, Yellow, Gold, Silver and Crystal, using the same character folder format as Crystal Lens.",
   "github": "ElvieBlooms/emerald_lens",
   "games": [

@@ -8,6 +8,10 @@ launcher for your system in `tools/`.
 Looking for the gendered text? Its tools are in `../wording`, with their
 own README.
 
+On a phone, or to keep looks through updates, zip the finished folders
+and import the zip from the launcher instead of copying them in (the mod
+README's **Importing looks from a zip**).
+
 Have Game Boy art from Crystal Lens? It needs no packing: copy the folder
 into `assets/sprites/` as it is and the mod fits its battle pics and
 overworld files to the Gen 3 sizes when the game loads them (the mod

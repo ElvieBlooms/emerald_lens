@@ -1012,5 +1012,166 @@ do
   check(gb.resolve(mod, "s/kris/gen3/frlg/walk.png") == "s/kris/gen3/frlg/walk.png", "meta keys: gen3 sheets untouched")
 end
 
+-- Look packs: a zip from the launcher's import, kept in mod.cache,
+-- mounted, and shown under assets/sprites/
+-- --------------------------------------------------
+do
+  local oldLove = love
+  -- A stand-in "zip": "PK" then a Lua table of path = contents, which the
+  -- fake mount below reads; LÖVE's own mount does the real unzipping
+  local function zip(tree)
+    local parts = {}
+    for path, body in pairs(tree) do parts[#parts + 1] = ("[%q]=%q"):format(path, body) end
+    return "PK\nreturn {" .. table.concat(parts, ",") .. "}"
+  end
+  local mounted = {} -- [mount path] = contents
+  local function lookup(path)
+    if mounted[path] then return { type = "file", size = #mounted[path] } end
+    for p in pairs(mounted) do
+      if p:sub(1, #path + 1) == path .. "/" then return { type = "directory" } end
+    end
+    if path:match("^_lookpacks_[^/]+_%d+$") then return { type = "directory" } end
+    return nil
+  end
+  love = {
+    data = { hash = function(_, s) return "h" .. #s .. s:sub(-8) end,
+      encode = function(_, _, s) return (s:gsub("[^%w]", "")) end },
+    graphics = { newImage = function(path) return { path = path } end },
+    filesystem = {
+      newFileData = function(data, name) return { data = data, name = name } end,
+      mount = function(fd, point)
+        if fd.data:sub(1, 2) ~= "PK" then return false end
+        local tree = loadstring(fd.data:sub(4))()
+        for path, body in pairs(tree) do mounted[point .. "/" .. path] = body end
+        return true
+      end,
+      getInfo = lookup,
+      getDirectoryItems = function(dir)
+        local seen, out = {}, {}
+        for p in pairs(mounted) do
+          local name = p:sub(1, #dir + 1) == dir .. "/" and p:sub(#dir + 2):match("^[^/]+")
+          if name and not seen[name] then seen[name] = true; out[#out + 1] = name end
+        end
+        return out
+      end,
+      read = function(path) return mounted[path] end,
+    },
+  }
+
+  local attached -- the zip in the launcher's import, or nil
+  local cacheFiles = {}
+  local builtIn = { ["assets/sprites/kris"] = "dir", ["assets/sprites/kris/front.png"] = "png",
+    ["assets/sprites/brendan"] = "dir" }
+  local function newMod()
+    local mod = { id = "emerald_lens", log = { info = function() end, warn = function() end } }
+    mod.imports = {
+      info = function(_, id)
+        if id ~= "looks" then return nil, "undeclared import: " .. tostring(id) end
+        if not attached then return nil, "file is missing" end
+        return { size = #attached }
+      end,
+      read = function(_, _, offset, length) return attached:sub(offset + 1, offset + length) end,
+    }
+    mod.cache = {
+      read = function(_, rel) return cacheFiles[rel] end,
+      write = function(_, rel, bytes) cacheFiles[rel] = bytes; return true end,
+      delete = function(_, rel) cacheFiles[rel] = nil; return true end,
+    }
+    mod.assets = {
+      path = function(_, rel) return "mods/emerald_lens/" .. rel end,
+      info = function(_, rel)
+        local t = builtIn[rel]
+        return t and { type = t == "dir" and "directory" or "file" } or nil
+      end,
+      list = function(_, rel)
+        local out = {}
+        for p in pairs(builtIn) do
+          local name = p:sub(1, #rel + 1) == rel .. "/" and p:sub(#rel + 2)
+          if name and not name:find("/") then out[#out + 1] = name end
+        end
+        table.sort(out)
+        return out
+      end,
+    }
+    function mod:read(rel) return "own:" .. rel end
+    return mod
+  end
+  local lookpacks = dofile("lookpacks.lua")
+
+  -- nothing attached, nothing cached: nothing changes
+  local mod = newMod()
+  local found = lookpacks.install(mod)
+  check(found and next(found) == nil, "look packs: no import, no looks")
+  check(table.concat(mod.assets:list("assets/sprites"), ",") == "brendan,kris", "look packs: built-in list untouched")
+
+  -- a zip with two looks a folder down, macOS junk, and a clash with kris
+  attached = zip({ ["sprites/may_gba/meta.json"] = '{"label":"MAY GBA"}', ["sprites/may_gba/gen3/frlg/walk.png"] = "w",
+    ["sprites/kris/front.png"] = "imported kris", ["__MACOSX/sprites/._kris/front.png"] = "junk",
+    ["sprites/notalook/readme.txt"] = "hi" })
+  mod = newMod()
+  found = lookpacks.install(mod)
+  check(found and found.may_gba and found.kris and not found.notalook and not found._kris, "look packs: finds the look folders")
+  check(table.concat(mod.assets:list("assets/sprites"), ",") == "brendan,kris,may_gba", "look packs: imported looks listed, no doubles")
+  check(mod.assets:path("assets/sprites/kris/front.png") == "_lookpacks_emerald_lens_1/sprites/kris/front.png",
+    "look packs: an imported look wins over a built-in one")
+  check(mod.assets:path("assets/sprites/brendan/front.png") == "mods/emerald_lens/assets/sprites/brendan/front.png",
+    "look packs: built-in looks keep their paths")
+  check(mod:read("assets/sprites/may_gba/meta.json") == '{"label":"MAY GBA"}', "look packs: mod:read reads the zip")
+  check(mod:read("assets/surfmons/x/meta.json") == "own:assets/surfmons/x/meta.json", "look packs: other folders untouched")
+  local info = mod.assets:info("assets/sprites/may_gba/gen3")
+  check(info and info.type == "directory", "look packs: folders inside a look")
+  check(table.concat(mod.assets:list("assets/sprites/may_gba/gen3/frlg"), ",") == "walk.png", "look packs: listing inside a look")
+  check(mod.assets:path("assets/sprites/may_gba/../kris/front.png") == "mods/emerald_lens/assets/sprites/may_gba/../kris/front.png",
+    "look packs: .. is never mapped")
+
+  -- the same zip again isn't copied twice
+  local copies = 0
+  for k in pairs(cacheFiles) do if k:match("%.zip$") then copies = copies + 1 end end
+  mounted = {}
+  mod = newMod()
+  lookpacks.install(mod)
+  local again = 0
+  for k in pairs(cacheFiles) do if k:match("%.zip$") then again = again + 1 end end
+  check(copies == 1 and again == 1, "look packs: the same zip is kept once")
+
+  -- a second zip adds to the first, and wins on a clash
+  attached = zip({ ["kris/front.png"] = "newer kris", ["leaf_ds/meta.json"] = "{}" })
+  mounted = {}
+  mod = newMod()
+  found = lookpacks.install(mod)
+  check(found and found.may_gba and found.leaf_ds, "look packs: a second zip adds its looks")
+  check(mod.assets:path("assets/sprites/kris/front.png") == "_lookpacks_emerald_lens_2/kris/front.png", "look packs: the later zip wins")
+
+  -- files right at the top of a zip are one look
+  attached = zip({ ["meta.json"] = '{"label":"LOOSE"}', ["front.png"] = "f" })
+  mounted = {}
+  mod = newMod()
+  found = lookpacks.install(mod)
+  check(found and found.IMPORTED3, "look packs: a zip of one look's files")
+
+  -- not a zip: ignored, the rest stay
+  attached = "not a zip at all"
+  mounted = {}
+  mod = newMod()
+  found = lookpacks.install(mod)
+  check(found and found.leaf_ds and found.may_gba, "look packs: a file that isn't a zip changes nothing")
+
+  -- removing the import clears them
+  attached = nil
+  mounted = {}
+  mod = newMod()
+  found = lookpacks.install(mod)
+  local left = 0
+  for _ in pairs(cacheFiles) do left = left + 1 end
+  check(found and next(found) == nil and left == 0, "look packs: removing the import clears them all")
+
+  -- a build without mod.imports: nothing
+  local bare = newMod()
+  bare.imports = nil
+  check(lookpacks.install(bare) == nil, "look packs: no import API, no change")
+
+  love = oldLove
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

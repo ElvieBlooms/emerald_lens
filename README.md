@@ -71,6 +71,16 @@ assets/sprites/<folder>/
 
 The options menu has a section for each family, **FR/LG** and **R/S/E**, each with a **CHARACTER** choice, a **LOOK** choice when that character has more than one look, and **GENDER**: the selected look's own gender (**GIRL**, **BOY** or **ENBY**, both), or **MY SAVE**, where the look replaces whichever player your save picked, so a girl look like KRIS shows on a Brendan save without editing `meta.json`. MY SAVE only changes the sprites: the text still follows the look's `genderMode` (girl and boy looks keep the game's own text), and before there's a save the look stands in for both, as an enby look does. It's one setting per family, kept when you change character or look. A look only shows up for a family it has a folder for, so a character drawn for just FireRed/LeafGreen is only offered there, and you can use different characters for each. Pick **OFF** to keep a family's own player. Under the rival rows, **TEXT** turns the gendered text on or off (see **Text** below).
 
+### Importing looks from a zip
+
+You don't have to put looks in the mod's folder by hand, which isn't possible on a phone, and an update replaces that folder anyway. Instead, zip up one or more look folders and import the zip from the launcher: open Emerald Lens in the mod menu and pick the zip for **Look pack (.zip)**. Next time the game starts, its looks show up in the options and on the LENS screen next to the built-in ones.
+
+* The folders inside the zip are laid out the same as `assets/sprites/`, one per look. They can sit a few folders down (a zip of `assets/sprites/` works), and a zip of just one look's files is fine too. A folder counts as a look when it has a `meta.json`, a `gen3` folder or Game Boy art.
+* The launcher keeps the import when the mod updates, and the mod keeps its own copy of every zip you've imported, so the looks stay.
+* To add more, import another zip. Its looks join the ones you already have, and where two zips have a folder with the same name, the newer zip wins. An imported look also wins over a built-in look with the same folder name, so you can patch one.
+* To clear them all, remove the import in the launcher.
+* A zip can be up to 64 MiB.
+
 ### The rival
 Under GENDER, **RIVAL** picks a character for your rival, with **RIVAL LOOK** when it has more than one look. It can be any character, the same one as the player too, and it falls back sheet by sheet like the player does. **OFF** (the default) keeps the game's own rival.
 
