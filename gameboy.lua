@@ -47,9 +47,10 @@
 --
 -- File names: Crystal Lens's newer meta.json names each file instead,
 -- as { "dmg": grey, "fullColor": colour } under frontSprite, backSprite,
--- player (the walk), bike, fishFront, fishBack and fishSide. A plain
--- name counts as dmg. Emerald Lens also reads surf, fieldMove, fishRod,
--- backThrow and trainerCard the same way. A name meta.json doesn't give,
+-- player (the walk), bike, fishFront, fishBack, fishSide, card (the
+-- trainer card) and rivalEarly/Late/Champion. A plain name counts as dmg.
+-- Emerald Lens also reads surf, fieldMove, fishRod and backThrow the same
+-- way. A name meta.json doesn't give,
 -- or that isn't in the folder, is looked for under the fixed name above,
 -- so older folders work as they are.
 -- --------------------------------------------------
@@ -185,7 +186,10 @@ local META_KEYS = {
   ["overworldSurf.png"] = { "surf", "dmg" }, ["overworldSurfColor.png"] = { "surf", "fullColor" },
   ["overworldFieldMove.png"] = { "fieldMove", "dmg" }, ["overworldFieldMoveColor.png"] = { "fieldMove", "fullColor" },
   ["overworldFishRod.png"] = { "fishRod", "dmg" }, ["overworldFishRodColor.png"] = { "fishRod", "fullColor" },
-  ["trainerCard.png"] = { "trainerCard", "dmg" }, ["trainerCardColor.png"] = { "trainerCard", "fullColor" },
+  ["trainerCard.png"] = { "card", "dmg" }, ["trainerCardColor.png"] = { "card", "fullColor" },
+  ["rivalEarly.png"] = { "rivalEarly", "dmg" }, ["rivalEarlyColor.png"] = { "rivalEarly", "fullColor" },
+  ["rivalLate.png"] = { "rivalLate", "dmg" }, ["rivalLateColor.png"] = { "rivalLate", "fullColor" },
+  ["rivalChampion.png"] = { "rivalChampion", "dmg" }, ["rivalChampionColor.png"] = { "rivalChampion", "fullColor" },
   -- one file, so either mode (or a plain name) will do
   ["backThrow.png"] = { "backThrow", "fullColor", "dmg" },
 }

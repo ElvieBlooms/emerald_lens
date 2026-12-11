@@ -1006,7 +1006,9 @@ do
   check(gb.declared({ player = "../other/x.png" }, "overworldWalk.png") == nil, "meta keys: no .. out of the folder")
   check(gb.declared({ player = "/x.png" }, "overworldWalk.png") == nil, "meta keys: no leading slash")
   check(gb.declared({ backThrow = { dmg = "t.png" } }, "backThrow.png") == "t.png", "meta keys: backThrow in either mode")
-  check(gb.declared({ player = "a.png" }, "rivalEarly.png") == nil, "meta keys: files without a key keep their names")
+  check(gb.declared({ player = "a.png" }, "intro.png") == nil, "meta keys: files without a key keep their names")
+  check(gb.declared({ card = { fullColor = "c.png" } }, "trainerCardColor.png") == "c.png", "meta keys: card is the trainer card")
+  check(gb.declared({ rivalLate = "r.png" }, "rivalLate.png") == "r.png", "meta keys: the rival pics")
   check(gb.resolve(mod, "s/kris/gen3/frlg/walk.png") == "s/kris/gen3/frlg/walk.png", "meta keys: gen3 sheets untouched")
 end
 
