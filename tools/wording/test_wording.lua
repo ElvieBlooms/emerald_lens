@@ -342,6 +342,7 @@ do
     },
     events = { on = function(_, name, fn) handlers[name] = fn end },
     hooks = { wrap = function(_, name, fn) handlers[name] = fn end },
+    exports = {},
   }
   version = "firered"
   dofile("lens.lua").init(mod)
@@ -364,6 +365,9 @@ do
   handlers["mod.options_changed"]({ mod = "emerald_lens", key = "rivalFrlg" })
   check(got.ctx and got.ctx.player == "girl" and got.ctx.rival == "enby", "player and rival genderModes passed")
   check(got.ctx.rivalName == "ROWANBE", "rival name from nameChoices, 7 letters: " .. tostring(got.ctx.rivalName))
+  local shared = mod.exports.textGenders and mod.exports.textGenders()
+  check(shared and shared.player == "girl" and shared.rival == "enby",
+    "exports.textGenders: the player's and rival's genderModes for other mods")
   options.rivalFrlg = "KRIS"
   handlers["mod.options_changed"]({ mod = "emerald_lens", key = "rivalFrlg" })
   check(got.ctx.rivalName == "KRIS", "no nameChoices: the character's name")
@@ -372,10 +376,16 @@ do
   options.textFrlg = "off"
   handlers["mod.options_changed"]({ mod = "emerald_lens", key = "textFrlg" })
   check(got.ctx == nil, "TEXT OFF passes nil")
+  check(mod.exports.textGenders() == nil, "exports.textGenders: nil with TEXT OFF")
 
   options.textFrlg, options.characterFrlg, options.rivalFrlg = "on", "__off", "__off"
   handlers["mod.options_changed"]({ mod = "emerald_lens", key = "characterFrlg" })
   check(got.ctx == nil, "CHARACTER and RIVAL OFF pass nil")
+  check(mod.exports.textGenders() == nil, "exports.textGenders: nil with CHARACTER and RIVAL OFF")
+  options.rivalFrlg = "SAGE"
+  local rivalOnly = mod.exports.textGenders()
+  check(rivalOnly and rivalOnly.player == nil and rivalOnly.rival == "enby", "exports.textGenders: CHARACTER OFF, rival only")
+  options.rivalFrlg = "__off"
 
   local n = got.n
   handlers["mod.options_changed"]({ mod = "emerald_lens", key = "lookRse_KRIS" })

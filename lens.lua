@@ -832,11 +832,15 @@ function lens.init(mod)
   -- follow the same looks: { player, rival }, each "girl", "boy" or "enby"
   -- (nil where no look is chosen), or nil with TEXT OFF or in a game this
   -- mod doesn't draw.  Read it when the line is shown; it follows the menu.
-  mod.exports.textGenders = function()
-    if not running then return nil end
-    local ok, choice = pcall(textChoice)
-    if not (ok and choice) then return nil end
-    return { player = choice.player, rival = choice.rival }
+  -- The engine always hands a mod its exports table; a host without one
+  -- just doesn't get this.
+  if type(mod.exports) == "table" then
+    mod.exports.textGenders = function()
+      if not running then return nil end
+      local ok, choice = pcall(textChoice)
+      if not (ok and choice) then return nil end
+      return { player = choice.player, rival = choice.rival }
+    end
   end
 
   -- What the Game Boy LENS screens show of a look, through its chain:
