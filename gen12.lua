@@ -739,23 +739,32 @@ function gen12.init(mod, ctx, family, opts)
     end
   end
 
+  local dress -- set below for the running generation
   if gen == 1 then
     local Player = engine("src.world.Player")
     if Player and type(Player.draw) == "function" then
-      local originalDraw = Player.draw
-      Player.draw = function(self, ...)
-        surfNow = self.surfing and (self.surfingPikachu and "pika" or "surf") or nil
-        if not live then return originalDraw(self, ...) end
+      -- Puts the look's sprites on the player, and gives back how to take
+      -- them off again
+      dress = function(self)
         local s1, s2, s3, s4 = self.sprite, self.bikeSprite, self.surfSprite, self.surfPikachuSprite
         self.sprite = (self.fishing and live.fish) or live.walk or s1
         self.bikeSprite = live.bike or s2
         self.surfSprite = live.surf or s3
         -- Yellow: surfing on Pikachu, the look rides it too
         if s4 and live.surfPika then self.surfPikachuSprite = live.surfPika end
+        return function()
+          self.sprite, self.bikeSprite, self.surfSprite, self.surfPikachuSprite = s1, s2, s3, s4
+        end
+      end
+      local originalDraw = Player.draw
+      Player.draw = function(self, ...)
+        surfNow = self.surfing and (self.surfingPikachu and "pika" or "surf") or nil
+        if not live then return originalDraw(self, ...) end
+        local undress = dress(self)
         drawingPlayer = true
         local ok, err = pcall(originalDraw, self, ...)
         drawingPlayer = false
-        self.sprite, self.bikeSprite, self.surfSprite, self.surfPikachuSprite = s1, s2, s3, s4
+        undress()
         if not ok then error(err, 0) end
       end
       -- where the player is drawn this frame, read off the pose the draw
@@ -806,20 +815,25 @@ function gen12.init(mod, ctx, family, opts)
     if Player and type(Player.draw) == "function" then
       local KIND = { SPRITE_CHRIS = "walk", SPRITE_KRIS = "walk", SPRITE_CHRIS_BIKE = "bike",
         SPRITE_KRIS_BIKE = "bike", SPRITE_SURF = "surf" }
-      local originalDraw = Player.draw
-      Player.draw = function(self, ...)
-        local id = type(self.spriteDef) == "table" and self.spriteDef.id
-        surfNow = id == "SPRITE_SURF" and "surf" or nil
-        if not live then id = nil end
+      dress = function(self)
+        local id = live and type(self.spriteDef) == "table" and self.spriteDef.id
         local kind = id and KIND[id]
         local female = type(id) == "string" and id:find("KRIS") ~= nil
         if kind == "surf" then female = self.female end
         local r = kind and replaces(female) and ((self.fishing and self.fishSheet and live.fish) or live[kind])
-        if not r then return originalDraw(self, ...) end
+        if not r then return nil end
         local before = self.sprite
         self.sprite = r
+        return function() self.sprite = before end
+      end
+      local originalDraw = Player.draw
+      Player.draw = function(self, ...)
+        local id = type(self.spriteDef) == "table" and self.spriteDef.id
+        surfNow = id == "SPRITE_SURF" and "surf" or nil
+        local undress = live and dress(self)
+        if not undress then return originalDraw(self, ...) end
         local ok, err = pcall(originalDraw, self, ...)
-        self.sprite = before
+        undress()
         if not ok then error(err, 0) end
       end
       -- remember the save's gender for the surf sheet, which both share -Elvie
@@ -832,6 +846,37 @@ function gen12.init(mod, ctx, family, opts)
           return originalSet(self, def, ...)
         end
       end
+    end
+  end
+
+  -- A render pipeline that draws the world itself (Supervoxel69, say)
+  -- reads the player's sprite off the player rather than through its
+  -- draw, so the look is put on for the whole world draw too
+  -- (Pipelines.drawWorld, called from OverworldController and the Gen 2
+  -- World with ctx.state the world)
+  -- Pipelines is shared by every game, so it's wrapped once and handed to
+  -- this session, which only acts in its own generation.
+  local Pipelines = engine("src.render.Pipelines")
+  if Pipelines and type(Pipelines.drawWorld) == "function" then
+    local state = rawget(Pipelines, "__emeraldLensGen12")
+    if not state then
+      state = { original = Pipelines.drawWorld }
+      rawset(Pipelines, "__emeraldLensGen12", state)
+      Pipelines.drawWorld = function(...)
+        if state.handler then return state.handler(state.original, ...) end
+        return state.original(...)
+      end
+    end
+    state.handler = function(original, id, ctx, ...)
+      local okGen, running = pcall(function() return GameVersion.generation(GameVersion.get()) end)
+      running = okGen and running
+      local player = running == gen and type(ctx) == "table" and type(ctx.state) == "table" and ctx.state.player
+      local undress = live and dress and type(player) == "table" and dress(player)
+      if not undress then return original(id, ctx, ...) end
+      local ok, a, b, c = pcall(original, id, ctx, ...)
+      undress()
+      if not ok then error(a, 0) end
+      return a, b, c
     end
   end
 

@@ -294,6 +294,11 @@ each `"girl"`, `"boy"` or `"enby"` (or nil where no look is chosen), and nil
 with TEXT OFF or in a game Emerald Lens doesn't draw. Call it when the line is
 shown rather than once at start, so it follows changes in the menu.
 
+## Alongside other mods
+
+* **Supervoxel69**: your look shows in its 3D view in every game it covers. In the Game Boy games the 3D view reads the player's sprite itself, so Emerald Lens puts the look on for the whole world draw, not just the player's. It picks the frames itself there, so every other step is the first one mirrored, the Game Boy way, rather than the Gen 3 art's own second step.
+* **papermon** and **papermon battles**: nothing to set up. The paper figures and battle pics use the same sprites as the 2D game, so they show your look.
+
 ## Not covered yet
 * New-game name choices.
 * In link battles, an opponent who picked a replaced gender also shows your character, since front pics are replaced by picture number.
