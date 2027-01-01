@@ -6,6 +6,11 @@
 -- R/S/E sheets' frame order and any frame size, and those are used first,
 -- sheet by sheet, like everything else.
 --
+-- Game Boy looks and the looks read from other games (the Gen 3
+-- players, and the DS players and rivals from a Prism Importer dump or
+-- the installed DS game) are offered too, through gameboy.lua and
+-- crossgame.lua, the same as in the other games.
+--
 -- What it covers:
 --   overworld: walking, running (HG/SS), the Bicycle, surfing, fishing,
 --     and the field move pose (HG/SS);
@@ -144,7 +149,20 @@ function ds.init(mod, opts)
   end
   local function text(v) return type(v) == "string" and v ~= "" and v or nil end
 
+  -- Besides drawn art, the same kinds of looks as in the other games:
+  -- Game Boy looks (gameboy.lua fits them to the Gen 3 sheets), the other
+  -- Gen 3 games' players ("fromGame") and the DS players and rivals
+  -- ("fromDS", read from a Prism Importer dump or the installed DS game;
+  -- crossgame.lua). The running game's own players aren't offered, as
+  -- Red and Leaf aren't in FR/LG, but their character falls back to them.
+  local okGameboy, gameboy = pcall(require, "mods.emerald_lens.gameboy")
+  if not okGameboy or type(gameboy) ~= "table" then gameboy = nil end
+  local okCross, crossgame = pcall(require, "mods.emerald_lens.crossgame")
+  if not okCross or type(crossgame) ~= "table" then crossgame = nil end
+  local OWN = { hgss = { ethan = true, lyra = true }, bw = { hilbert = true, hilda = true } }
+
   local metaFor, allFolders, looksOf = {}, {}, {}
+  local kindOf = {} -- [key] = "gameBoy" or "cross" for looks that aren't drawn files
   for _, key in ipairs(mod.assets:list(SPRITES_DIR) or {}) do
     local root = SPRITES_DIR .. "/" .. key
     if isDirectory(root) then
@@ -155,7 +173,24 @@ function ds.init(mod, opts)
       local entry = { key = key, label = label }
       allFolders[character] = allFolders[character] or {}
       table.insert(allFolders[character], entry)
-      if isDirectory(root .. "/ds") or isDirectory(root .. "/gen3/frlg") or isDirectory(root .. "/gen3/rse") then
+      local drawn = isDirectory(root .. "/ds") or isDirectory(root .. "/gen3/frlg") or isDirectory(root .. "/gen3/rse")
+      local offered = drawn
+      if not drawn and gameboy and gameboy.hasArt(mod, root .. "/", meta) then
+        gameboy.register(root .. "/", meta)
+        kindOf[key], offered = "gameBoy", true
+      end
+      if not drawn and crossgame then
+        local player, dsPlayer = crossgame.playerOf(meta), crossgame.dsOf(meta)
+        if player or dsPlayer then
+          for _, layout in ipairs({ "frlg", "rse" }) do
+            crossgame.register(root .. "/gen3/" .. layout .. "/", meta)
+          end
+          kindOf[key] = "cross"
+          local own = family and dsPlayer and OWN[family.id][dsPlayer]
+          offered = (player ~= nil or crossgame.dsReady(mod, meta)) and not own
+        end
+      end
+      if offered then
         looksOf[character] = looksOf[character] or {}
         table.insert(looksOf[character], entry)
       end
@@ -248,6 +283,23 @@ function ds.init(mod, opts)
   local current, currentId -- the selection in use, and its fingerprint
   local sheets, poses = {}, {}
 
+  -- A sheet made at load for a Game Boy or cross-game look, or nil
+  local function made(key, layout, name)
+    local file = name .. ".png"
+    if kindOf[key] == "gameBoy" and gameboy then
+      local ok, data = pcall(gameboy.load, mod, SPRITES_DIR .. "/" .. key .. "/", file, layout)
+      return ok and data or nil
+    end
+    if kindOf[key] == "cross" and crossgame then
+      local base = SPRITES_DIR .. "/" .. key .. "/gen3/" .. layout .. "/"
+      local okHas, has = pcall(crossgame.has, mod, base, file, layout)
+      if not (okHas and has) then return nil end
+      local ok, data = pcall(crossgame.load, mod, base, file, layout)
+      return ok and data or nil
+    end
+    return nil
+  end
+
   local function loadSheet(name)
     if sheets[name] ~= nil then return sheets[name] or nil end
     sheets[name] = false
@@ -256,17 +308,21 @@ function ds.init(mod, opts)
     for _, key in ipairs(current.chain) do
       for _, layout in ipairs(layouts) do
         local rel = SPRITES_DIR .. "/" .. key .. "/" .. (layout == "ds" and "ds" or "gen3/" .. layout) .. "/" .. name .. ".png"
+        local data, where = nil, rel
         if mod.assets:info(rel) then
-          local ok, data = pcall(love.image.newImageData, mod.assets:path(rel))
-          local count = COUNT[layout][name]
-          if ok and data then
-            local w, h = data:getDimensions()
-            if h % count == 0 then
-              sheets[name] = { data = data, layout = layout, w = w, h = h / count, count = count }
-              return sheets[name]
-            end
-            warnOnce(rel, "%s isn't %d frames high; skipped", rel, count)
+          local ok, loaded = pcall(love.image.newImageData, mod.assets:path(rel))
+          data = ok and loaded or nil
+        elseif layout ~= "ds" then
+          data, where = made(key, layout, name), key .. " (" .. layout .. " " .. name .. ")"
+        end
+        local count = COUNT[layout][name]
+        if data then
+          local w, h = data:getDimensions()
+          if h % count == 0 then
+            sheets[name] = { data = data, layout = layout, w = w, h = h / count, count = count }
+            return sheets[name]
           end
+          warnOnce(where, "%s isn't %d frames high; skipped", where, count)
         end
       end
     end

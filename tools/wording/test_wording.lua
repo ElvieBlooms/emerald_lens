@@ -1289,6 +1289,12 @@ do
     ["src.core.game5.menu.TrainerCard"] = { draw = function() end },
   }
   for name, m in pairs(engines) do package.loaded[name] = m end
+  -- the real gameboy.lua and crossgame.lua stay out of it until the part
+  -- that tests them with stand-ins
+  local keptLoaded = { gameboy = package.loaded["mods.emerald_lens.gameboy"],
+    crossgame = package.loaded["mods.emerald_lens.crossgame"] }
+  package.loaded["mods.emerald_lens.gameboy"] = false
+  package.loaded["mods.emerald_lens.crossgame"] = false
   local ds = dofile("ds.lua")
   local decodeJson = dofile("lens.lua").decodeJson
 
@@ -1377,6 +1383,100 @@ do
   check(Art.sprite({}, "girl", 45, 200, 1, 0, true, true) == nil and drawn[1].sx == 2,
     "ds: B/W back pic, twice the size")
   check(Art.sprite({}, "boy", 45, 200, 1, 0, true, true) == "nativeArt", "ds: the other player's back stays")
+
+  -- Game Boy looks and looks read from other games, through stand-ins
+  -- for gameboy.lua and crossgame.lua
+  files["assets/sprites/ethan_game"] = "dir"
+  files["assets/sprites/ethan_game/meta.json"] = "file"
+  metas["assets/sprites/ethan_game/meta.json"] = '{"label":"HG/SS GAME","character":"ETHAN","fromDS":"ethan","genderMode":"boy"}'
+  files["assets/sprites/red_game"] = "dir"
+  files["assets/sprites/red_game/meta.json"] = "file"
+  metas["assets/sprites/red_game/meta.json"] = '{"label":"FR/LG","character":"RED","fromGame":"red","genderMode":"boy"}'
+  metas["assets/sprites/gb_only/meta.json"] = '{"label":"GAME BOY","character":"GOLD","genderMode":"boy"}'
+  files["assets/sprites/gb_only/meta.json"] = "file"
+  local made = {}
+  package.loaded["mods.emerald_lens.gameboy"] = {
+    hasArt = function(_, base) return base == "assets/sprites/gb_only/" end,
+    register = function() end,
+    load = function(_, base, file, layout)
+      made[#made + 1] = base .. file .. ":" .. layout
+      if file == "walk.png" then return newData(16, 32 * (layout == "frlg" and 20 or 18), function() return 7, 0, 0, 1 end) end
+    end,
+  }
+  package.loaded["mods.emerald_lens.crossgame"] = {
+    playerOf = function(meta) return meta.fromGame end,
+    dsOf = function(meta) return meta.fromDS end,
+    register = function() end,
+    dsReady = function() return true end,
+    has = function(_, base, file) return file == "walk.png" end,
+    load = function(_, base, file, layout)
+      made[#made + 1] = base .. file .. ":" .. layout
+      return newData(32, 32 * (layout == "frlg" and 20 or 18), function() return 9, 0, 0, 1 end)
+    end,
+  }
+  ds.init(newMod(4), { decodeJson = decodeJson })
+  local hgssCharacters = {}
+  for _, row in ipairs(defined) do
+    if row.key == "characterHgss" then for _, c in ipairs(row.choices) do hgssCharacters[#hgssCharacters + 1] = c[2] end end
+  end
+  local listed = table.concat(hgssCharacters, ",")
+  check(listed:find("GOLD", 1, true) and listed:find("RED", 1, true), "ds: Game Boy looks and the Gen 3 players are offered")
+  check(not listed:find("ETHAN", 1, true), "ds: HG/SS's own Ethan isn't offered in HG/SS")
+  options.characterHgss = "GOLD"
+  game.player = { sprite = 0 }
+  p = DSSprites.picture(0, "down", 0)
+  check(type(p) == "table" and select(1, p.data:getPixel(1, 1)) == 7 and made[#made] == "assets/sprites/gb_only/walk.png:frlg",
+    "ds: a Game Boy look's walk is made by gameboy.lua, FR/LG layout first")
+  options.characterHgss = "RED"
+  p = DSSprites.picture(0, "down", 0)
+  check(type(p) == "table" and select(1, p.data:getPixel(1, 1)) == 9 and p.width == 32,
+    "ds: a Gen 3 player's walk comes from crossgame.lua")
+  ds.init(newMod(5), { decodeJson = decodeJson })
+  local bwCharacters = {}
+  for _, row in ipairs(defined) do
+    if row.key == "characterBw" then for _, c in ipairs(row.choices) do bwCharacters[#bwCharacters + 1] = c[2] end end
+  end
+  check(table.concat(bwCharacters, ","):find("ETHAN", 1, true) ~= nil, "ds: Ethan from HG/SS is offered in B/W")
+  package.loaded["mods.emerald_lens.gameboy"] = keptLoaded.gameboy
+  package.loaded["mods.emerald_lens.crossgame"] = keptLoaded.crossgame
+
+  -- crossgame.lua: a DS player read from the installed DS game when
+  -- there's no Prism Importer dump. The stand-in loader hands out 12
+  -- frames, down, up, left, right by three; each frame's red is its number
+  package.loaded["src.online.union.Avatars"] = {
+    hostEntry = function(game, id)
+      if game == "heartgold" and id == 0 then return { layout = "ds", gen = 4, w = 32, h = 32, frames = 12 } end
+      if game == "black" and id == 4 then return { layout = "ds", gen = 5, w = 32, h = 32, frames = 12 } end
+    end,
+    imageData = function(entry)
+      return newData(32, 32 * entry.frames, function(x, y) return math.floor(y / 32), 0, 0, (x > 4 and x < 28 and y % 32 > 2) and 1 or 0 end)
+    end,
+  }
+  local cross = dofile("crossgame.lua")
+  local noPrism = { log = { info = function() end, warn = function() end } }
+  check(cross.dsReady(noPrism, { fromDS = "ethan" }) and cross.dsReady(noPrism, { fromDS = "hilda" })
+    and not cross.dsReady(noPrism, { fromDS = "lucas" }),
+    "crossgame: Ethan and Hilda are ready from the installed games, Lucas still needs a dump")
+  check(cross.sourceName({ fromDS = "ethan" }, "rse", noPrism) == "HG/SS game"
+    and cross.sourceName({ fromDS = "hilda" }, "rse", noPrism) == "B/W game", "crossgame: the LENS line names the game")
+  cross.register("assets/sprites/e/gen3/rse/", { fromDS = "ethan" })
+  local walkSheet = cross.load(noPrism, "assets/sprites/e/gen3/rse/", "walk.png", "rse")
+  local function frameOf(data, i)
+    for y = 0, 31 do for x = 0, 31 do
+      local r, _, _, a = data:getPixel(x, i * 32 + y)
+      if a > 0 then return r end
+    end end
+  end
+  check(walkSheet and frameOf(walkSheet, 0) == 0 and frameOf(walkSheet, 1) == 3 and frameOf(walkSheet, 2) == 6
+    and frameOf(walkSheet, 3) == 1 and frameOf(walkSheet, 4) == 2,
+    "crossgame: HG/SS Ethan's walk laid out for R/S/E (stands down, up, left, then the down steps)")
+  check(frameOf(walkSheet, 9) == 0, "crossgame: no running frames, so running walks")
+  cross.register("assets/sprites/h/gen3/frlg/", { fromDS = "hilda" })
+  local hildaWalk = cross.load(noPrism, "assets/sprites/h/gen3/frlg/", "walk.png", "frlg")
+  check(hildaWalk and frameOf(hildaWalk, 1) == 3 and frameOf(hildaWalk, 5) == 4, "crossgame: B/W Hilda's walk for FR/LG")
+  check(cross.load(noPrism, "assets/sprites/h/gen3/frlg/", "front.png", "frlg") == nil,
+    "crossgame: no battle pics without the dump, so they fall back")
+  package.loaded["src.online.union.Avatars"] = nil
 
   -- not running this mod in the game on screen: all the game's own
   game.mods.mods.emerald_lens = nil

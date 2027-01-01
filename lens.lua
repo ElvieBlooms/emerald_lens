@@ -1220,7 +1220,7 @@ function lens.init(mod)
       end
       if gameBoyFor[f.id][look] then lines[#lines + 1] = { text = "Game Boy art." } end
       if crossFor[f.id][look] and crossgame then
-        lines[#lines + 1] = { text = "Read from your " .. (crossgame.sourceName(metaFor[look], f.id) or "game") .. "." }
+        lines[#lines + 1] = { text = "Read from your " .. (crossgame.sourceName(metaFor[look], f.id, mod) or "game") .. "." }
       end
       creditLines(look, lines)
       local p = previewOf(rival, look, true)
@@ -1298,7 +1298,7 @@ function lens.init(mod)
       end
       if gameBoyFor[f.id][look] then lines[#lines + 1] = { text = "Game Boy art." } end
       if crossFor[f.id][look] and crossgame then
-        lines[#lines + 1] = { text = "Read from your " .. (crossgame.sourceName(metaFor[look], f.id) or "game") .. "." }
+        lines[#lines + 1] = { text = "Read from your " .. (crossgame.sourceName(metaFor[look], f.id, mod) or "game") .. "." }
       end
       creditLines(look, lines)
       local more = moreLooks()

@@ -179,6 +179,24 @@ local DS = {
 }
 crossgame.DS = DS
 
+-- The same players read from the DS games themselves, when they're
+-- installed in the engine (no Prism Importer needed), through the Union
+-- Room avatar loader, which reads their overworld sprites for online
+-- play (src/online/union/Avatars.lua hostEntry). Only the overworld:
+-- battle pics still need the dump. HG/SS ids are sprite numbers
+-- (pokeheartgold include/constants/sprites.h: SPRITE_HERO 0, CYCLEHERO
+-- 21, SWIMHERO 178, FISHINGHERO 188, the heroine's 97, 98, 179, 189,
+-- GSRIVEL 148); B/W's are models, walking, bike and surfing in a row
+-- (Hilbert 1-3, Hilda 4-6; Avatars.DS_PLAYER).
+local ENGINE_DS = {
+  ethan   = { games = { "heartgold", "soulsilver" }, walk = 0, bike = 21, swim = 178, fish = 188 },
+  lyra    = { games = { "heartgold", "soulsilver" }, walk = 97, bike = 98, swim = 179, fish = 189 },
+  silver  = { games = { "heartgold", "soulsilver" }, walk = 148 },
+  hilbert = { games = { "black", "white" }, name = "B/W", walk = 1, bike = 2, swim = 3 },
+  hilda   = { games = { "black", "white" }, name = "B/W", walk = 4, bike = 5, swim = 6 },
+}
+crossgame.ENGINE_DS = ENGINE_DS
+
 local function dsOf(meta)
   local which = type(meta) == "table" and type(meta.fromDS) == "string" and meta.fromDS:lower()
   return which and DS[which] and which or nil
@@ -316,8 +334,67 @@ local function importer(mod)
   return nil
 end
 
+-- A DS sheet from the installed DS game itself, laid out like the dump's
+-- (GEO): the loader gives 32x32 frames, a stand and two steps for each
+-- facing in the order down, up, left, right. Walking and the bike become
+-- stand, step, stand, step per facing on Gen 4 (no running, so they walk
+-- at running speed) and stand, step, step on Gen 5; surfing is each
+-- facing's frame; fishing (Gen 4) the start of the cast.
+local ENGINE_KIND = { walk = "walk", bike = "bike", swim = "swim", fish = "fish" }
+local ENGINE_FACING = { [UP] = 1, [DOWN] = 0, [LEFT] = 2 } -- its row for our facing
+local function engineSource(which, kind)
+  local spec, id = ENGINE_DS[which], nil
+  if spec and ENGINE_KIND[kind] then id = spec[kind] end
+  if id == nil then return nil end
+  local key = "engine|" .. which .. "|" .. kind
+  if cache[key] ~= nil then return cache[key] or nil end
+  local Avatars = engine("src.online.union.Avatars")
+  local entry, image
+  if Avatars and type(Avatars.hostEntry) == "function" then
+    for _, game in ipairs(spec.games) do
+      local ok, e = pcall(Avatars.hostEntry, game, id)
+      if ok and type(e) == "table" and e.layout == "ds" then
+        local okData, img = pcall(Avatars.imageData, e)
+        if okData and img then entry, image = e, img break end
+      end
+    end
+  end
+  if not entry then cache[key] = false return nil end
+  local gen = entry.gen or DS[which].gen
+  local geo = GEO[gen][kind]
+  local w, h = entry.w, entry.h
+  local n = 3 * geo.per
+  local out = love.image.newImageData(w, h * math.max(1, n))
+  local function put(to, row, step)
+    local from = row * 3 + step
+    if from < entry.frames then out:paste(image, 0, to * h, 0, from * h, w, h) end
+  end
+  for _, facing in ipairs({ UP, DOWN, LEFT }) do
+    local row = ENGINE_FACING[facing]
+    local first = facing * geo.per
+    if kind == "walk" or kind == "bike" then
+      if gen == 4 then
+        put(first, row, 0); put(first + 1, row, 1); put(first + 2, row, 0); put(first + 3, row, 2)
+      else
+        put(first, row, 0); put(first + 1, row, 1); put(first + 2, row, 2)
+      end
+    else
+      for k = 0, geo.per - 1 do put(first + k, row, 0) end
+    end
+  end
+  local data = { image = out, w = w, h = h, columns = 1, n = n, engine = true }
+  cache[key] = data
+  return data
+end
+
+-- Whether the installed DS game can stand in for the dump
+local function engineReady(which)
+  return engineSource(which, "walk") ~= nil
+end
+
 -- A DS sheet as { image, w, h, columns, n }, from the first id the dump
--- has. quiet for the sheets that only stand in for something
+-- has, else the installed DS game. quiet for the sheets that only stand
+-- in for something
 local function dsSource(mod, which, kind, quiet)
   local key = "ds|" .. which .. "|" .. kind
   if cache[key] ~= nil then return cache[key] or nil end
@@ -339,6 +416,7 @@ local function dsSource(mod, which, kind, quiet)
       end
     end
   end
+  if not data then data = engineSource(which, kind) end
   if not data and spec[kind] and not quiet and not warned[key] then
     warned[key] = true
     if not api then
@@ -539,13 +617,17 @@ end
 
 -- Whether a DS look's dump is imported in Prism Importer. Looks whose
 -- dump isn't there aren't offered at all.
-function crossgame.dsReady(mod, meta)
-  local which = dsOf(meta)
+local function dumpReady(mod, which)
   local api = which and importer(mod)
   if not (api and type(api.status) == "function") then return false end
   local ok, status = pcall(api.status)
   local st = ok and type(status) == "table" and status[DS[which].game] or nil
   return type(st) == "table" and st.state == "ready"
+end
+function crossgame.dsReady(mod, meta)
+  local which = dsOf(meta)
+  if not which then return false end
+  return dumpReady(mod, which) or engineReady(which)
 end
 
 -- Whether Prism Importer is installed
@@ -572,9 +654,14 @@ function crossgame.layoutsFor(meta, family)
 end
 
 -- Where its sprites come from, for the LENS screen's info line
-function crossgame.sourceName(meta, familyId)
+function crossgame.sourceName(meta, familyId, mod)
   local which = dsOf(meta)
-  if which then return DS[which].name .. " dump" end
+  if which then
+    if mod and not dumpReady(mod, which) and ENGINE_DS[which] then
+      return (ENGINE_DS[which].name or DS[which].name) .. " game"
+    end
+    return DS[which].name .. " dump"
+  end
   which = playerOf(meta)
   if not which then return nil end
   return (PLAYERS[which].family == "frlg" and "FR/LG" or "R/S/E") .. " game"
