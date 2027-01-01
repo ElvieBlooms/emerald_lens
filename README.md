@@ -79,7 +79,8 @@ You don't have to put looks in the mod's folder by hand, which isn't possible on
 * The launcher keeps the import when the mod updates, and the mod keeps its own copy of every zip you've imported, so the looks stay.
 * To add more, import another zip. Its looks join the ones you already have, and where two zips have a folder with the same name, the newer zip wins. An imported look also wins over a built-in look with the same folder name, so you can patch one.
 * To clear them all, remove the import in the launcher.
-* A zip can be up to 64 MiB.
+* A zip can be up to 64 MiB. Each new zip is unpacked once, into the mod's own cache.
+* This needs a normal install. A portable install keeps the cache somewhere the game can't load pictures from, so there the import is skipped (the log says so) and looks go in `assets/sprites` as before.
 
 ### The rival
 Under GENDER, **RIVAL** picks a character for your rival, with **RIVAL LOOK** when it has more than one look. It can be any character, the same one as the player too, and it falls back sheet by sheet like the player does. **OFF** (the default) keeps the game's own rival.
