@@ -8,6 +8,12 @@ launcher for your system in `tools/`.
 Looking for the gendered text? Its tools are in `../wording`, with their
 own README.
 
+For HeartGold, SoulSilver, Black and White, a look's `gen3` sheets are
+used as they are. Sheets drawn for the DS games go in a `ds` folder beside
+`gen3`, in the R/S/E frame order and counts, at any frame size (the mod
+README's **Looks in the DS games**); pack them with the `rse` family and
+move them over.
+
 On a phone, or to keep looks through updates, zip the finished folders
 and import the zip from the launcher instead of copying them in (the mod
 README's **Importing looks from a zip**).

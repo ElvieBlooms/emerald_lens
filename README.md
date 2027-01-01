@@ -1,5 +1,5 @@
 # Emerald Lens
-A player sprite mod for gen1recomp: FireRed, LeafGreen, Ruby, Sapphire and Emerald, and Red, Blue, Yellow, Gold, Silver and Crystal. Needs gen1recomp 0.4.8 or newer.
+A player sprite mod for gen1recomp: FireRed, LeafGreen, Ruby, Sapphire and Emerald, and Red, Blue, Yellow, Gold, Silver and Crystal, and now HeartGold, SoulSilver, Black and White. Needs gen1recomp 0.4.35 or newer.
 
 <img width="960" height="641" alt="Kris" src="https://github.com/user-attachments/assets/ed42d94d-aaf5-41b7-b022-cbf9bb71f996" />
 <img width="1022" height="676" alt="krisfrlgow1" src="https://github.com/user-attachments/assets/fc2a50e5-a031-4e75-b665-75286d963de0" />
@@ -151,6 +151,15 @@ These looks are offered in every game, as the player or the rival: **ETHAN**, **
 * **Oak's intro** in FireRed/LeafGreen (`intro.png`) is the front pic at its full height; the trainer card uses the front pic too. The map icon falls back.
 
 The LENS screen says **Read from your HG/SS dump.** (or D/P/Pt, B2W2) under one.
+
+### Looks in the DS games
+HeartGold, SoulSilver, Black and White show the same looks, with nothing new to draw: a look's `gen3` sheets are used as they are, since a Gen 3 walking frame is about the size of a DS one. HG/SS take FR/LG art first and B/W take R/S/E art first, then the other.
+
+* The options have an **HG/SS** and a **B/W** section, each with **CHARACTER** (**OFF** to start with, so the game's own player stays until you pick one), **LOOK** and **GENDER** (the look's own, or **MY SAVE**). A boy or girl look only replaces that player, and an enby look both, as in the other games. Changes show straight away.
+* Covered: walking, running (HG/SS), the Bicycle, surfing, fishing, the field move pose (HG/SS), the battle back pic and throw, and the trainer card's portrait (the look's front pic, fitted into the box the game's own portrait fills).
+* Drawn for the DS games: a look can have a `ds` folder beside `gen3`, with any of `walk.png`, `bike.png`, `surf.png`, `fishing.png`, `fieldMove.png`, `back.png` and `front.png` in the R/S/E sheets' frame order and frame counts (see **Sheet sizes**), at any frame size. Each one is used first, sheet by sheet, and anything it doesn't have comes from `gen3` and then the rest of the character's looks as usual.
+* Not yet: running in B/W (it shows the walking steps), the Bag, the Pokégear and map icons, the Hall of Fame and the new-game intro. The B/W back pic is drawn at twice the Gen 3 size to match the DS pics; HG/SS's at its own size.
+* The DS games only run mods on the newer modding API, so Emerald Lens now uses it everywhere (`"api": 3`). Nothing changes in the other games.
 
 ### Game Boy looks
 A folder with no `gen3` folder for a game family, but with Crystal Lens's Game Boy art, is a Game Boy look there. Nothing is converted on disk, so the folder stays exactly as Crystal Lens reads it and can be copied back and forth. What it supplies:

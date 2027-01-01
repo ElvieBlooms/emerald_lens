@@ -1184,5 +1184,208 @@ do
   love = oldLove
 end
 
+-- The DS games (ds.lua): looks, options and the wrapped engine functions,
+-- against stand-ins for the engine modules and LÖVE's images
+-- --------------------------------------------------
+do
+  local oldLove = love
+  -- A small ImageData: w x h of {r,g,b,a}, filled with the frame number
+  -- so a cut frame can be told apart
+  local function newData(w, h, fill)
+    local px = {}
+    local d = {}
+    function d:getDimensions() return w, h end
+    function d:getPixel(x, y) local p = px[y * w + x] or { 0, 0, 0, 0 } return p[1], p[2], p[3], p[4] end
+    function d:setPixel(x, y, r, g, b, a) px[y * w + x] = { r, g, b, a } end
+    function d:paste(src, dx, dy, sx, sy, sw, sh)
+      for y = 0, sh - 1 do for x = 0, sw - 1 do d:setPixel(dx + x, dy + y, src:getPixel(sx + x, sy + y)) end end
+    end
+    function d:mapPixel(fn)
+      local out = {}
+      for y = 0, h - 1 do for x = 0, w - 1 do out[y * w + x] = { fn(x, y, d:getPixel(x, y)) } end end
+      px = out
+    end
+    if fill then for y = 0, h - 1 do for x = 0, w - 1 do
+      d:setPixel(x, y, fill(x, y))
+    end end end
+    return d
+  end
+  -- Sheets on "disk": each frame's pixels hold its frame number in red,
+  -- and the left column is marked so a mirror shows
+  local disk = {}
+  local function sheet(rel, fw, fh, count)
+    disk[rel] = function() return newData(fw, fh * count, function(x, y)
+      return math.floor(y / fh), x == 0 and 1 or 0, 0, 1 end) end
+  end
+  sheet("mods/el/assets/sprites/may_ds/gen3/frlg/walk.png", 16, 32, 20)
+  sheet("mods/el/assets/sprites/may_ds/gen3/rse/walk.png", 16, 32, 18)
+  sheet("mods/el/assets/sprites/may_ds/gen3/rse/bike.png", 32, 32, 9)
+  sheet("mods/el/assets/sprites/may_ds/gen3/frlg/surf.png", 16, 32, 12)
+  sheet("mods/el/assets/sprites/may_ds/gen3/frlg/fishing.png", 32, 32, 12)
+  sheet("mods/el/assets/sprites/may_ds/gen3/frlg/back.png", 64, 64, 5)
+  sheet("mods/el/assets/sprites/may_ds/ds/bike.png", 32, 32, 9) -- ds/ wins over gen3/
+  sheet("mods/el/assets/sprites/may_other/gen3/rse/back.png", 64, 64, 4)
+  local drawn = {}
+  love = {
+    image = { newImageData = function(a, b)
+      if type(a) == "string" then
+        assert(disk[a], "no file " .. a)
+        return disk[a]()
+      end
+      return newData(a, b)
+    end },
+    graphics = {
+      newImage = function(data) return { data = data, setFilter = function() end } end,
+      draw = function(image, x, y, r, sx) drawn[#drawn + 1] = { image = image, x = x, y = y, sx = sx } end,
+    },
+  }
+  local files = {
+    ["assets/sprites"] = "dir", ["assets/sprites/may_ds"] = "dir", ["assets/sprites/may_other"] = "dir",
+    ["assets/sprites/gb_only"] = "dir", ["assets/sprites/gb_only/front.png"] = "file",
+    ["assets/sprites/may_ds/meta.json"] = "file", ["assets/sprites/may_other/meta.json"] = "file",
+    ["assets/sprites/may_ds/gen3"] = "dir", ["assets/sprites/may_ds/gen3/frlg"] = "dir",
+    ["assets/sprites/may_ds/gen3/rse"] = "dir", ["assets/sprites/may_ds/ds"] = "dir",
+    ["assets/sprites/may_other/gen3"] = "dir", ["assets/sprites/may_other/gen3/rse"] = "dir",
+  }
+  for rel in pairs(disk) do files[rel:sub(#"mods/el/" + 1)] = "file" end
+  local metas = {
+    ["assets/sprites/may_ds/meta.json"] = '{"label":"DS MAY","character":"MAY","genderMode":"girl"}',
+    ["assets/sprites/may_other/meta.json"] = '{"label":"OTHER MAY","character":"MAY","genderMode":"girl"}',
+  }
+  local options = {}
+  local defined
+  local function newMod(generation)
+    local mod = { id = "emerald_lens", generation = generation,
+      log = { info = function() end, warn = function() end } }
+    mod.assets = {
+      info = function(_, rel) local t = files[rel] return t and { type = t == "dir" and "directory" or "file" } or nil end,
+      path = function(_, rel) return "mods/el/" .. rel end,
+      list = function(_, rel)
+        local out = {}
+        for p in pairs(files) do
+          local name = p:sub(1, #rel + 1) == rel .. "/" and p:sub(#rel + 2)
+          if name and not name:find("/") then out[#out + 1] = name end
+        end
+        table.sort(out)
+        return out
+      end,
+    }
+    function mod:read(rel) return metas[rel] end
+    mod.options = { define = function(_, rows) defined = rows end, get = function(_, key) return options[key] end }
+    return mod
+  end
+
+  -- Engine stand-ins
+  local game = { player = {}, mods = { mods = { emerald_lens = {} } } }
+  local engines = {
+    ["src.mods.DSHost"] = { game = function() return game end },
+    ["src.mods.DSSprites"] = { picture = function() return "native" end, look = function() return "nativeLook" end },
+    ["src.core.game4.battle.Trainer"] = { back = function() return "nativeBack" end },
+    ["src.core.game4.TrainerCard"] = { drawLower = function() end },
+    ["src.core.game5.field.Fishing"] = {
+      sprite = function() return { picture = function() return "nativeFish" end }, "state" end,
+      frame = function() return 3 end },
+    ["src.core.game5.battle.Art"] = { sprite = function() return "nativeArt" end },
+    ["src.core.game5.menu.TrainerCard"] = { draw = function() end },
+  }
+  for name, m in pairs(engines) do package.loaded[name] = m end
+  local ds = dofile("ds.lua")
+  local decodeJson = dofile("lens.lua").decodeJson
+
+  -- HeartGold, Lyra (97), no character picked yet: the game's own
+  ds.init(newMod(4), { decodeJson = decodeJson })
+  local keys = {}
+  for _, row in ipairs(defined or {}) do keys[#keys + 1] = row.key end
+  check(table.concat(keys, ","):find("characterHgss,lookHgss_MAY,genderHgss", 1, true) ~= nil
+    and table.concat(keys, ","):find("characterBw,lookBw_MAY,genderBw", 1, true) ~= nil,
+    "ds: CHARACTER, LOOK and GENDER rows for HG/SS and B/W")
+  local characters = {}
+  for _, row in ipairs(defined) do
+    if row.key == "characterHgss" then for _, c in ipairs(row.choices) do characters[#characters + 1] = c[2] end end
+  end
+  check(table.concat(characters, ",") == "__off,MAY", "ds: looks with gen3 or ds art only, OFF first")
+  local DSSprites = engines["src.mods.DSSprites"]
+  game.player = { sprite = 97 }
+  check(DSSprites.picture(97, "down", 0) == "native", "ds: OFF keeps the game's own player")
+
+  options.characterHgss = "MAY"
+  options.lookHgss_MAY = "may_ds"
+  local p = DSSprites.picture(97, "down", 0)
+  check(type(p) == "table" and p.width == 16 and p.height == 32 and select(1, p.data:getPixel(1, 1)) == 0,
+    "ds: HG/SS walking stands on frame 0 of walk.png (FR/LG first)")
+  p = DSSprites.picture(97, "up", 1)
+  check(select(1, p.data:getPixel(1, 1)) == 5, "ds: a step is frame 5 facing up")
+  p = DSSprites.picture(97, "left", 0, 4)
+  check(select(1, p.data:getPixel(1, 1)) == 16, "ds: running facing left, first step: FR/LG run frame 16")
+  p = DSSprites.picture(97, "right", 0)
+  check(select(1, p.data:getPixel(2, 1)) == 2 and select(2, p.data:getPixel(15, 1)) == 1,
+    "ds: right is left mirrored")
+  p = DSSprites.picture(98, "down", 0)
+  check(p.width == 32, "ds: the Bicycle from ds/bike.png")
+  p = DSSprites.picture(179, "up", 0)
+  check(select(1, p.data:getPixel(1, 1)) == 1, "ds: surfing facing up is surf frame 1")
+  p = DSSprites.picture(189, "down", 0, 15)
+  check(select(1, p.data:getPixel(1, 1)) == 11, "ds: fishing facing down, line out: frame 11")
+  check(DSSprites.picture(0, "down", 0) == "native", "ds: Ethan (the friend, here) stays the game's")
+  check(DSSprites.picture(300, "down", 0) == "native", "ds: other sprites stay the game's")
+
+  -- a girl look over Ethan only with MY SAVE
+  game.player = { sprite = 0 }
+  check(DSSprites.picture(0, "down", 0) == "native", "ds: a girl look leaves Ethan alone")
+  options.genderHgss = "save"
+  check(type(DSSprites.picture(0, "down", 0)) == "table", "ds: MY SAVE puts it over Ethan")
+  options.genderHgss = nil
+  game.player = { sprite = 97 }
+
+  -- the battle back and throw: feet at y 152, centred on x 64
+  local Trainer = engines["src.core.game4.battle.Trainer"]
+  drawn = {}
+  check(Trainer.back("cart", { class = 1 }, 0, 0) == nil and #drawn == 1
+    and drawn[1].x == 64 - 32 and drawn[1].y == 152 - 64 and select(1, drawn[1].image.data:getPixel(1, 1)) == 0,
+    "ds: HG/SS back pic, still frame")
+  drawn = {}
+  Trainer.back("cart", { class = 1, throw = 1 }, 30 / 60, 0)
+  check(select(1, drawn[1].image.data:getPixel(1, 1)) == 3 and drawn[1].x == 64 - 32 - 75,
+    "ds: half a second into the throw: FR/LG frame 3, slid left")
+  check(Trainer.back("cart", { class = 0 }, 0, 0) == "nativeBack", "ds: the friend's back stays the game's")
+
+  -- a sheet the look lacks comes from the character's other look
+  options.lookHgss_MAY = "may_other"
+  drawn = {}
+  Trainer.back("cart", { class = 1 }, 0, 0)
+  check(select(1, drawn[1].image.data:getPixel(1, 1)) == 3, "ds: R/S/E back from the selected look (still frame 3)")
+  p = DSSprites.picture(97, "down", 0)
+  check(type(p) == "table", "ds: walking falls back to the character's other look")
+  options.lookHgss_MAY = "may_ds"
+
+  -- Black and White, Hilda's textures 9/10/11
+  ds.init(newMod(5), { decodeJson = decodeJson })
+  options.characterBw = "MAY"
+  options.lookBw_MAY = "may_ds"
+  game.player = { gender = "girl" }
+  check(DSSprites.look(9) == "emerald_lens:walk" and DSSprites.look(10) == "emerald_lens:bike"
+    and DSSprites.look(11) == "emerald_lens:surf", "ds: B/W player textures become this look")
+  check(DSSprites.look(6) == "nativeLook", "ds: Hilbert's stay the game's")
+  p = DSSprites.picture("emerald_lens:walk", "up", 0)
+  check(select(1, p.data:getPixel(1, 1)) == 1, "ds: B/W walking from R/S/E first")
+  check(DSSprites.picture(97, "down", 0) == "native", "ds: HG/SS numbers mean nothing in B/W")
+  local Fishing = engines["src.core.game5.field.Fishing"]
+  local angler = Fishing.sprite({ field = { fishing = {} } }, { dir = "left" }, 0)
+  check(select(1, angler.picture().data:getPixel(1, 1)) == 3, "ds: B/W fishing facing left, frame 3")
+  local Art = engines["src.core.game5.battle.Art"]
+  drawn = {}
+  check(Art.sprite({}, "girl", 45, 200, 1, 0, true, true) == nil and drawn[1].sx == 2,
+    "ds: B/W back pic, twice the size")
+  check(Art.sprite({}, "boy", 45, 200, 1, 0, true, true) == "nativeArt", "ds: the other player's back stays")
+
+  -- not running this mod in the game on screen: all the game's own
+  game.mods.mods.emerald_lens = nil
+  check(DSSprites.look(9) == "nativeLook", "ds: nothing changes when this mod isn't running")
+  game.mods.mods.emerald_lens = {}
+
+  for name in pairs(engines) do package.loaded[name] = nil end
+  love = oldLove
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
